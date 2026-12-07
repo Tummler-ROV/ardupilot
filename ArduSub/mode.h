@@ -272,6 +272,13 @@ protected:
 
     const char *name() const override { return "ALT_HOLD"; }
     const char *name4() const override { return "ALTH"; }
+
+private:
+
+    void control_depth_forward_only();
+
+    float fo_pitch_target_cd;
+    bool fo_diving;
 };
 
 

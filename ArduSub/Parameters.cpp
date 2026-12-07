@@ -273,7 +273,7 @@ const AP_Param::Info Sub::var_info[] = {
     // @Description: Set this parameter according to your vehicle/motor configuration
     // @User: Standard
     // @RebootRequired: True
-    // @Values: 0:BlueROV1, 1:Vectored, 2:Vectored_6DOF, 3:Vectored_6DOF_90, 4:SimpleROV-3, 5:SimpleROV-4, 6:SimpleROV-5, 7:Custom
+    // @Values: 0:BlueROV1, 1:Vectored, 2:Vectored_6DOF, 3:Vectored_6DOF_90, 4:SimpleROV-3, 5:SimpleROV-4, 6:SimpleROV-5, 7:Custom, 8:Forward4 (4 forward-only thrusters, no reverse)
     GSCALAR(frame_configuration, "FRAME_CONFIG", AP_Motors6DOF::SUB_FRAME_VECTORED),
 
     // @Group: BTN0_
@@ -737,6 +737,68 @@ const AP_Param::GroupInfo ParametersG2::var_info[] = {
     // @Group: ACTUATOR
     // @Path: ../ArduSub/actuators.cpp
     AP_SUBGROUPINFO(actuators, "ACTUATOR", 23, ParametersG2, Actuators),
+
+    // @Param: FO_DEPTH_P
+    // @DisplayName: Forward-only frame: depth error to pitch gain
+    // @Description: ALT_HOLD on FRAME_CONFIG=8. Pitch angle commanded per metre of depth error (positive error = vehicle deeper than target = nose up).
+    // @Units: deg/m
+    // @Range: 0 90
+    // @User: Standard
+    AP_GROUPINFO("FO_DEPTH_P", 24, ParametersG2, fo_depth_p, 20.0f),
+
+    // @Param: FO_DEPTH_D
+    // @DisplayName: Forward-only frame: climb rate damping gain
+    // @Description: ALT_HOLD on FRAME_CONFIG=8. Pitch angle removed per m/s of climb rate (damps depth oscillation).
+    // @Units: deg/(m/s)
+    // @Range: 0 100
+    // @User: Standard
+    AP_GROUPINFO("FO_DEPTH_D", 25, ParametersG2, fo_depth_d, 15.0f),
+
+    // @Param: FO_PITCH_MAX
+    // @DisplayName: Forward-only frame: max pitch for depth control
+    // @Description: ALT_HOLD on FRAME_CONFIG=8. Maximum nose up/down angle the depth controller may command.
+    // @Units: deg
+    // @Range: 5 60
+    // @User: Standard
+    AP_GROUPINFO("FO_PITCH_MAX", 26, ParametersG2, fo_pitch_max, 30.0f),
+
+    // @Param: FO_PITCH_TRIM
+    // @DisplayName: Forward-only frame: buoyancy pitch trim
+    // @Description: ALT_HOLD on FRAME_CONFIG=8. Constant pitch offset added to depth controller output to compensate positive buoyancy while moving forward. Negative = nose down.
+    // @Units: deg
+    // @Range: -30 30
+    // @User: Standard
+    AP_GROUPINFO("FO_PITCH_TRIM", 27, ParametersG2, fo_pitch_trim, -3.0f),
+
+    // @Param: FO_DIVE_THR
+    // @DisplayName: Forward-only frame: automatic dive thrust
+    // @Description: ALT_HOLD on FRAME_CONFIG=8. Forward thrust (0-1) applied automatically when above target depth and pilot gives no forward command. 0 disables automatic diving.
+    // @Range: 0 1
+    // @User: Standard
+    AP_GROUPINFO("FO_DIVE_THR", 28, ParametersG2, fo_dive_thr, 0.4f),
+
+    // @Param: FO_DB_START
+    // @DisplayName: Forward-only frame: dive start band
+    // @Description: ALT_HOLD on FRAME_CONFIG=8. Automatic diving starts when the vehicle is this far above target depth.
+    // @Units: m
+    // @Range: 0.02 2
+    // @User: Standard
+    AP_GROUPINFO("FO_DB_START", 29, ParametersG2, fo_db_start, 0.15f),
+
+    // @Param: FO_DB_STOP
+    // @DisplayName: Forward-only frame: dive stop band
+    // @Description: ALT_HOLD on FRAME_CONFIG=8. Automatic diving stops when less than this far above target depth (hysteresis, must be smaller than FO_DB_START).
+    // @Units: m
+    // @Range: 0 2
+    // @User: Standard
+    AP_GROUPINFO("FO_DB_STOP", 30, ParametersG2, fo_db_stop, 0.0f),
+
+    // @Param: FO_MAN_Z_GAIN
+    // @DisplayName: Forward-only frame: manual dive/climb gain
+    // @Description: MANUAL mode on FRAME_CONFIG=8. Scales pitch and forward thrust produced by the throttle (depth) stick. 0 disables throttle-to-dive/climb in MANUAL.
+    // @Range: 0 1
+    // @User: Standard
+    AP_GROUPINFO("FO_MAN_Z_GAIN", 31, ParametersG2, fo_man_z_gain, 1.0f),
 
     AP_GROUPEND
 };

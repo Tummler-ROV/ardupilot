@@ -26,8 +26,12 @@ public:
         SUB_FRAME_SIMPLEROV_3,
         SUB_FRAME_SIMPLEROV_4,
         SUB_FRAME_SIMPLEROV_5,
-        SUB_FRAME_CUSTOM
+        SUB_FRAME_CUSTOM,
+        SUB_FRAME_FORWARD4      // 4 forward-only thrusters at the corners (TR, TL, BR, BL), no vertical/lateral, never reverse
     } sub_frame_t;
+
+    // true if the active frame can only push forward (no reverse, no vertical/lateral thrusters)
+    bool is_forward_only_frame() const { return (sub_frame_t)_active_frame_class == SUB_FRAME_FORWARD4; }
 
     // Override parent
     void setup_motors(motor_frame_class frame_class, motor_frame_type frame_type) override;
@@ -62,6 +66,7 @@ protected:
     void output_armed_stabilizing() override;
     void output_armed_stabilizing_vectored();
     void output_armed_stabilizing_vectored_6dof();
+    void output_armed_stabilizing_forward_only();
 
     // Parameters
     AP_Int8             _motor_reverse[AP_MOTORS_MAX_NUM_MOTORS];

@@ -385,6 +385,16 @@ public:
     AP_Float backup_origin_alt;
     Actuators actuators;
 
+    // Forward-only 4-thruster frame (FRAME_CONFIG = 8) parameters
+    AP_Float fo_depth_p;
+    AP_Float fo_depth_d;
+    AP_Float fo_pitch_max;
+    AP_Float fo_pitch_trim;
+    AP_Float fo_dive_thr;
+    AP_Float fo_db_start;
+    AP_Float fo_db_stop;
+    AP_Float fo_man_z_gain;
+
 };
 
 extern const AP_Param::Info        var_info[];

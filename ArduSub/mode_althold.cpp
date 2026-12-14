@@ -14,9 +14,6 @@ bool ModeAlthold::init(bool ignore_checks) {
     // initialise position and desired velocity
     position_control->init_z_controller();
 
-    fo_pitch_target_cd = 0.0f;
-    fo_diving = false;
-
     sub.last_pilot_heading = ahrs.yaw_sensor;
 
     return true;
@@ -44,8 +41,6 @@ void ModeAlthold::run_pre()
         attitude_control->set_throttle_out(0.5,true,g.throttle_filt);
         attitude_control->relax_attitude_controllers();
         position_control->relax_z_controller(motors.get_throttle_hover());
-        fo_pitch_target_cd = 0.0f;
-        fo_diving = false;
         sub.last_pilot_heading = ahrs.yaw_sensor;
         return;
     }
@@ -75,9 +70,14 @@ void ModeAlthold::run_pre()
 
     sub.get_pilot_desired_lean_angles(channel_roll->get_control_in(), channel_pitch->get_control_in(), target_roll, target_pitch, attitude_control->get_althold_lean_angle_max_cd());
 
-    if (motors.is_forward_only_frame()) {
-        // Pitch is owned by the cascaded depth controller
-        target_pitch = fo_pitch_target_cd;
+    if (motors.is_forward_only_frame() && is_zero(target_pitch)) {
+        // Vertical thruster is mounted at the front nose, so changing or holding depth
+        // naturally pitches the hull. Do not fight pitch during manual or automatic depth control.
+        const bool pilot_depth_cmd = fabsf(sub.get_pilot_desired_climb_rate(channel_throttle->get_control_in())) > 0.05f;
+        const bool auto_depth_active = fabsf(motors.get_throttle_bidirectional()) > 0.05f;
+        if (pilot_depth_cmd || auto_depth_active) {
+            target_pitch = ahrs.pitch_sensor;
+        }
     }
 
     // get pilot's desired yaw rate
@@ -112,9 +112,6 @@ void ModeAlthold::run_post()
     float forward = channel_forward->norm_input();
     if (motors.is_forward_only_frame()) {
         forward = MAX(forward, 0.0f);
-        if (forward <= 0.05f && fo_diving) {
-            forward = constrain_float(g2.fo_dive_thr.get(), 0.0f, 1.0f);
-        }
     }
     motors.set_forward(forward);
     motors.set_lateral(channel_lateral->norm_input());
@@ -135,44 +132,5 @@ void ModeAlthold::control_depth() {
     }
 
     position_control->set_pos_target_z_from_climb_rate_cm(target_climb_rate_cm_s);
-    if (motors.is_forward_only_frame()) {
-        control_depth_forward_only();
-        return;
-    }
     position_control->update_z_controller();
-}
-
-void ModeAlthold::control_depth_forward_only()
-{
-    // No vertical thrusters on this frame; keep attitude controller throttle neutral.
-    attitude_control->set_throttle_out(0.5f, false, g.throttle_filt);
-
-    // Z is positive UP: positive error means vehicle is deeper than target -> nose UP.
-    const float error_m = (position_control->get_pos_target_z_cm() - inertial_nav.get_position_z_up_cm()) * 0.01f;
-    const float vel_z_mps = inertial_nav.get_velocity_z_up_cms() * 0.01f;
-    const float forward_in = MAX(channel_forward->norm_input(), 0.0f);
-
-    if (forward_in > 0.05f) {
-        fo_diving = false;
-    } else if (error_m >= 0.0f) {
-        // Vehicle is at or deeper than target; positive buoyancy will lift it without motors.
-        fo_diving = false;
-    } else {
-        const float above_m = -error_m;
-        const float db_start = MAX(g2.fo_db_start.get(), 0.01f);
-        const float db_stop = constrain_float(g2.fo_db_stop.get(), 0.0f, db_start);
-        if (!fo_diving && above_m > db_start) {
-            fo_diving = true;
-        } else if (fo_diving && above_m <= db_stop) {
-            fo_diving = false;
-        }
-    }
-
-    if (forward_in > 0.05f || fo_diving) {
-        const float pitch_max = MAX(g2.fo_pitch_max.get(), 0.0f);
-        const float pitch_deg = constrain_float(g2.fo_depth_p * error_m - g2.fo_depth_d * vel_z_mps + g2.fo_pitch_trim, -pitch_max, pitch_max);
-        fo_pitch_target_cd = pitch_deg * 100.0f;
-    } else {
-        fo_pitch_target_cd = 0.0f;
-    }
 }

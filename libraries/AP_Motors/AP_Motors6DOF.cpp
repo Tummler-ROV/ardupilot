@@ -186,17 +186,17 @@ void AP_Motors6DOF::setup_motors(motor_frame_class frame_class, motor_frame_type
         break;
 
     case SUB_FRAME_FORWARD4:
-        // 4 forward-facing thrusters at the corners of the hull, viewed from behind:
-        //   MOT_1 = top-right, MOT_2 = top-left, MOT_3 = bottom-right, MOT_4 = bottom-left
+        // 4 forward-only thrusters at the corners (MOT_1..4) + 1 bidirectional vertical nose thruster (MOT_5):
+        //   MOT_1 = top-right, MOT_2 = top-left, MOT_3 = bottom-right, MOT_4 = bottom-left (forward-only, [0, 1])
+        //   MOT_5 = front nose vertical thruster (bidirectional, [-1, 1], handles heave/depth)
         // Pitch (+ve = nose up):   bottom thrusters push harder (+1), top thrusters push less (-1)
         // Yaw   (+ve = nose right): left thrusters push harder (+1), right thrusters push less (-1)
-        // Roll: 0 (parallel forward thrusters; passive roll stability from CG below CB)
-        // Throttle (heave) & Lateral: 0 (no vertical or lateral thrusters)
         _frame_class_string = "FORWARD4";
         add_motor_raw_6dof(AP_MOTORS_MOT_1,     0,              -1.0f,          -1.0f,          0,                  1.0f,               0,              1);
         add_motor_raw_6dof(AP_MOTORS_MOT_2,     0,              -1.0f,          1.0f,           0,                  1.0f,               0,              2);
         add_motor_raw_6dof(AP_MOTORS_MOT_3,     0,              1.0f,           -1.0f,          0,                  1.0f,               0,              3);
         add_motor_raw_6dof(AP_MOTORS_MOT_4,     0,              1.0f,           1.0f,           0,                  1.0f,               0,              4);
+        add_motor_raw_6dof(AP_MOTORS_MOT_5,     0,              0,              0,              1.0f,               0,                  0,              5);
         break;
 
     case SUB_FRAME_SIMPLEROV_3:
@@ -594,6 +594,7 @@ void AP_Motors6DOF::output_armed_stabilizing_forward_only()
     const float roll_thrust = _roll_in + _roll_in_ff;
     const float pitch_thrust = _pitch_in + _pitch_in_ff;
     const float yaw_thrust = _yaw_in + _yaw_in_ff;
+    float throttle_thrust = get_throttle_bidirectional();
     const float forward_thrust = MAX(_forward_in, 0.0f);
 
     limit.roll = false;
@@ -602,12 +603,21 @@ void AP_Motors6DOF::output_armed_stabilizing_forward_only()
     limit.throttle_lower = false;
     limit.throttle_upper = false;
 
+    if (throttle_thrust <= -_throttle_thrust_max) {
+        throttle_thrust = -_throttle_thrust_max;
+        limit.throttle_lower = true;
+    }
+    if (throttle_thrust >= _throttle_thrust_max) {
+        throttle_thrust = _throttle_thrust_max;
+        limit.throttle_upper = true;
+    }
+
     float rpy_out[AP_MOTORS_MAX_NUM_MOTORS] {};
     float rpy_low = 0.0f;
     float rpy_high = 0.0f;
 
     for (uint8_t i = 0; i < AP_MOTORS_MAX_NUM_MOTORS; i++) {
-        if (motor_enabled[i]) {
+        if (motor_enabled[i] && !is_zero(_forward_factor[i])) {
             rpy_out[i] = roll_thrust * _roll_factor[i] +
                          pitch_thrust * _pitch_factor[i] +
                          yaw_thrust * _yaw_factor[i];
@@ -632,15 +642,19 @@ void AP_Motors6DOF::output_armed_stabilizing_forward_only()
 
     // Dynamically reserve only the headroom actually needed by pitch/yaw
     const float forward_max = MAX(1.0f - rpy_high, 0.0f);
-    float forward_out = forward_thrust;
-    if (forward_out > forward_max) {
-        forward_out = forward_max;
-        limit.throttle_upper = true;
-    }
+    const float forward_out = MIN(forward_thrust, forward_max);
 
     for (uint8_t i = 0; i < AP_MOTORS_MAX_NUM_MOTORS; i++) {
-        if (motor_enabled[i]) {
+        if (!motor_enabled[i]) {
+            continue;
+        }
+        if (!is_zero(_forward_factor[i])) {
+            // Forward-only thrusters: never reverse ([0, 1])
             const float out = constrain_float(rpy_out[i] + forward_out * _forward_factor[i], 0.0f, 1.0f);
+            _thrust_rpyt_out[i] = _motor_reverse[i] * out;
+        } else {
+            // Vertical thruster (MOT_5): free to spin in both directions ([-1, 1])
+            const float out = constrain_float(throttle_thrust * _throttle_factor[i], -1.0f, 1.0f);
             _thrust_rpyt_out[i] = _motor_reverse[i] * out;
         }
     }
